@@ -60,9 +60,11 @@ Linux 桌面上的虚拟手柄控制面板。
 
 ## UI 操作
 
-- 使用系统窗口栏移动和关闭窗口；底部工具栏的 `-` / `+` 按固定比例缩放窗口。
+- 使用系统窗口栏移动和关闭窗口；窗口默认置顶；底部工具栏的 `-` / `+` 按固定比例缩放窗口，最小 50%，并在下次启动恢复上次缩放。
 - 状态屏顶部显示 `STATUS`、设备路径、`fd` 和 `VID:PID` 诊断信息。
 - 如果虚拟手柄创建或写入失败，状态屏会显示红色 `ERROR`、`errno` 符号和完整原始错误文本。
+
+缩放配置保存在 `$XDG_CONFIG_HOME/virtual_gamepad_linux/settings.conf`，未设置 `XDG_CONFIG_HOME` 时使用 `~/.config/virtual_gamepad_linux/settings.conf`。
 
 ## 权限
 

@@ -13,7 +13,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <string>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 namespace {
 
@@ -34,8 +37,52 @@ struct UiMemory {
   StickMemory left_stick, right_stick;
 };
 
-bool DigitalPressed(bool momentary, const ButtonMemory& m) {
-  return momentary || m.latched;
+bool DigitalPressed(bool momentary, const ButtonMemory& m, bool hold_mode) {
+  return momentary || (hold_mode && m.latched);
+}
+
+void ReleaseHeldInputs(UiMemory* ui, GamepadState* st) {
+  ui->a.latched = false;
+  ui->b.latched = false;
+  ui->x.latched = false;
+  ui->y.latched = false;
+  ui->lb.latched = false;
+  ui->rb.latched = false;
+  ui->back.latched = false;
+  ui->start.latched = false;
+  ui->guide.latched = false;
+  ui->ls.latched = false;
+  ui->rs.latched = false;
+  ui->dpad_up.latched = false;
+  ui->dpad_down.latched = false;
+  ui->dpad_left.latched = false;
+  ui->dpad_right.latched = false;
+  ui->left_stick.locked = false;
+  ui->right_stick.locked = false;
+  ui->left_stick.lock_x = 0.0f;
+  ui->left_stick.lock_y = 0.0f;
+  ui->right_stick.lock_x = 0.0f;
+  ui->right_stick.lock_y = 0.0f;
+
+  st->a = false;
+  st->b = false;
+  st->x = false;
+  st->y = false;
+  st->lb = false;
+  st->rb = false;
+  st->back = false;
+  st->start = false;
+  st->guide = false;
+  st->ls = false;
+  st->rs = false;
+  st->dpad_up = false;
+  st->dpad_down = false;
+  st->dpad_left = false;
+  st->dpad_right = false;
+  st->lx = 0.0f;
+  st->ly = 0.0f;
+  st->rx = 0.0f;
+  st->ry = 0.0f;
 }
 
 // errno 数字 → 符号名，给状态屏的工程信息行用。
@@ -90,11 +137,57 @@ constexpr ImU32 kFaceX = IM_COL32(0x5C,0x8F,0xE8,0xFF);
 
 // ---- 布局 ----------------------------------------------------------------
 
+constexpr const char* kAppVersion = "0.3.0";
 constexpr float kBaseW = 880.0f, kBaseH = 580.0f;
-constexpr float kDefaultScale = 1.0f, kMinScale = 0.75f, kMaxScale = 1.30f, kScaleStep = 0.05f;
+constexpr float kDefaultScale = 1.0f, kMinScale = 0.50f, kMaxScale = 1.30f, kScaleStep = 0.05f;
 float g_ui_scale = kDefaultScale;
 
 float S(float v) { return v * g_ui_scale; }
+
+std::string SettingsDir() {
+  const char* xdg_config = std::getenv("XDG_CONFIG_HOME");
+  if (xdg_config && xdg_config[0] != '\0') {
+    return std::string(xdg_config) + "/virtual_gamepad_linux";
+  }
+  const char* home = std::getenv("HOME");
+  if (home && home[0] != '\0') {
+    return std::string(home) + "/.config/virtual_gamepad_linux";
+  }
+  return ".";
+}
+
+std::string SettingsPath() {
+  return SettingsDir() + "/settings.conf";
+}
+
+void EnsureSettingsDir() {
+  const char* home = std::getenv("HOME");
+  if (home && home[0] != '\0') {
+    std::string config_dir = std::string(home) + "/.config";
+    mkdir(config_dir.c_str(), 0755);
+  }
+  mkdir(SettingsDir().c_str(), 0755);
+}
+
+void LoadUiSettings() {
+  std::ifstream file(SettingsPath());
+  std::string key;
+  float value = kDefaultScale;
+  while (file >> key >> value) {
+    if (key == "scale") {
+      g_ui_scale = std::clamp(value, kMinScale, kMaxScale);
+    }
+  }
+}
+
+void SaveUiSettings() {
+  EnsureSettingsDir();
+  std::ofstream file(SettingsPath(), std::ios::trunc);
+  if (!file.is_open()) {
+    return;
+  }
+  file << "scale " << g_ui_scale << "\n";
+}
 
 // ---- 几何 helper ---------------------------------------------------------
 
@@ -154,8 +247,14 @@ void DrawConsole(ImDrawList* d, const ImVec2& mn, const ImVec2& mx,
   const char* state_text = is_error ? "ERROR" : (dev.ready() ? "READY" : "DISCONNECTED");
   const ImU32 state_color = is_error ? kError : (dev.ready() ? kAccent : kWarn);
   d->AddCircleFilled(ImVec2(after_lbl + S(4), ly), S(4), state_color, 20);
-  d->AddText(ImVec2(after_lbl + S(14), ly - ImGui::CalcTextSize(state_text).y * 0.5f),
+  const ImVec2 state_pos(after_lbl + S(14), ly - ImGui::CalcTextSize(state_text).y * 0.5f);
+  d->AddText(state_pos,
              state_color, state_text);
+  char version_buf[24];
+  std::snprintf(version_buf, sizeof(version_buf), "v%s", kAppVersion);
+  const float version_x = state_pos.x + ImGui::CalcTextSize(state_text).x + S(14);
+  d->AddText(ImVec2(version_x, ly - ImGui::CalcTextSize(version_buf).y * 0.5f),
+             kTextMute, version_buf);
 
   // 右侧：设备诊断行 — 从右往左排版避免长字符串挤压。
   char id_buf[20];
@@ -271,7 +370,7 @@ void DrawBumper(const char* label, const ImVec2& pos, const ImVec2& sz,
   bool dn = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
   if (hold_mode && ImGui::IsItemClicked(ImGuiMouseButton_Left)) mem->latched = !mem->latched;
   bool hv = ImGui::IsItemHovered();
-  *pressed = DigitalPressed(dn, *mem);
+  *pressed = DigitalPressed(dn, *mem, hold_mode);
   const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
   ImDrawList* d = ImGui::GetWindowDrawList();
   const float r = S(7);
@@ -317,7 +416,7 @@ void DrawCenterButton(const char* label, const ImVec2& pos, const ImVec2& sz,
   bool dn = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
   bool hv = ImGui::IsItemHovered();
   if (hold_mode && ImGui::IsItemClicked(ImGuiMouseButton_Left)) mem->latched = !mem->latched;
-  *pressed = DigitalPressed(dn, *mem);
+  *pressed = DigitalPressed(dn, *mem, hold_mode);
   const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
   ImDrawList* d = ImGui::GetWindowDrawList();
   const float r = sz.y * 0.5f;
@@ -351,10 +450,14 @@ bool DrawToolbarButton(const char* label, const ImVec2& pos, const ImVec2& sz) {
   return cl;
 }
 
-void DrawToolbarToggle(const char* label, const ImVec2& pos, const ImVec2& sz, bool* value) {
+bool DrawToolbarToggle(const char* label, const ImVec2& pos, const ImVec2& sz, bool* value) {
   ImGui::SetCursorPos(pos); ImGui::PushID(label);
   ImGui::InvisibleButton("toolbar_tg", sz);
-  if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) *value = !*value;
+  bool changed = false;
+  if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+    *value = !*value;
+    changed = true;
+  }
   bool hv = ImGui::IsItemHovered();
   const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
   ImDrawList* d = ImGui::GetWindowDrawList();
@@ -371,6 +474,7 @@ void DrawToolbarToggle(const char* label, const ImVec2& pos, const ImVec2& sz, b
   d->AddText(ImVec2(mn.x + S(24), mn.y + (sz.y - ts.y) * 0.5f),
              *value ? kTextPrimary : kTextMute, label);
   ImGui::PopID();
+  return changed;
 }
 
 // ---- 摇杆 ----------------------------------------------------------------
@@ -458,7 +562,7 @@ void DrawStick(const char* label, const char* click_name,
   ImGui::InvisibleButton("click_btn", ImVec2(cbw, cbh));
   bool cd = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
   if (hold_mode && ImGui::IsItemClicked(ImGuiMouseButton_Left)) btn->latched = !btn->latched;
-  *clicked = DigitalPressed(cd, *btn);
+  *clicked = DigitalPressed(cd, *btn, hold_mode);
   const ImVec2 cmn = ImGui::GetItemRectMin(), cmx = ImGui::GetItemRectMax();
   d->AddRectFilled(cmn, cmx, *clicked ? kAccent : kPanel, cbh * 0.5f);
   d->AddRect(cmn, cmx, *clicked ? kAccentBd : kHairline, cbh * 0.5f, 0, S(1));
@@ -491,7 +595,7 @@ void DrawDpad(const ImVec2& center, float arm,
     bool dn = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     bool hv = ImGui::IsItemHovered();
     if (hold_mode && ImGui::IsItemClicked(ImGuiMouseButton_Left)) b.m->latched = !b.m->latched;
-    *b.s = DigitalPressed(dn, *b.m);
+    *b.s = DigitalPressed(dn, *b.m, hold_mode);
     const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
     bool on = *b.s;
     ImU32 fill = on ? kAccent : (hv ? kPanel2 : kPanel);
@@ -540,7 +644,7 @@ void DrawFaceButtons(const ImVec2& center, float radius, float spacing,
     bool dn = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     bool hv = ImGui::IsItemHovered();
     if (hold_mode && ImGui::IsItemClicked(ImGuiMouseButton_Left)) fb.m->latched = !fb.m->latched;
-    *fb.s = DigitalPressed(dn, *fb.m);
+    *fb.s = DigitalPressed(dn, *fb.m, hold_mode);
     const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
     const ImVec2 bc((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
     bool on = *fb.s;
@@ -577,6 +681,7 @@ int main(int, char**) {
     std::fprintf(stderr, "SDL init: %s\n", SDL_GetError());
     return 1;
   }
+  LoadUiSettings();
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -595,6 +700,7 @@ int main(int, char**) {
     SDL_Quit();
     return 1;
   }
+  SDL_SetWindowAlwaysOnTop(window, SDL_TRUE);
   SDL_GLContext gl = SDL_GL_CreateContext(window);
   if (!gl) {
     std::fprintf(stderr, "GL: %s\n", SDL_GetError());
@@ -738,7 +844,11 @@ int main(int, char**) {
         if (device.ready()) device.SendState(state);
       }
       tx += S(64) + S(10);
-      DrawToolbarToggle("Hold Mode", ImVec2(tx, tb_y), ImVec2(S(120), tb_btn_h), &ui.hold_mode);
+      if (DrawToolbarToggle("Hold Mode", ImVec2(tx, tb_y), ImVec2(S(120), tb_btn_h), &ui.hold_mode) &&
+          !ui.hold_mode) {
+        ReleaseHeldInputs(&ui, &state);
+        if (device.ready()) device.SendState(state);
+      }
 
       // 右侧：scale group
       const float scale_w = S(32);
@@ -748,6 +858,7 @@ int main(int, char**) {
       if (DrawToolbarButton("-", ImVec2(sx, tb_y), ImVec2(scale_w, tb_btn_h))) {
         g_ui_scale = std::max(kMinScale, g_ui_scale - kScaleStep);
         ResizeWindowToScale(window);
+        SaveUiSettings();
       }
       sx += scale_w + S(4);
       char scale_buf[16];
@@ -766,6 +877,7 @@ int main(int, char**) {
       if (DrawToolbarButton("+", ImVec2(sx, tb_y), ImVec2(scale_w, tb_btn_h))) {
         g_ui_scale = std::min(kMaxScale, g_ui_scale + kScaleStep);
         ResizeWindowToScale(window);
+        SaveUiSettings();
       }
     }
 
