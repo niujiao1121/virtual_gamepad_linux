@@ -2,7 +2,7 @@
 
 Linux 桌面上的虚拟手柄控制面板。
 
-当前版本：`0.3.0`
+当前版本：`0.4.0`
 
 ## 功能
 
@@ -27,36 +27,74 @@ Linux 桌面上的虚拟手柄控制面板。
 - `g++`
 - `/dev/uinput` 可访问
 
-## 构建
+## 安装（推荐）
 
 ```bash
-./build.sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+cpack --config build/CPackConfig.cmake -B dist
+sudo apt install ./dist/virtual-gamepad-linux_0.4.0_amd64.deb
 ```
 
-`build.sh` 只检查构建依赖并编译程序，不会修改系统配置。
-
-## 一键启动
+安装后可以在任意目录直接启动：
 
 ```bash
-./run.sh
+virtual-gamepad
 ```
 
-首次运行会自动：
+`.deb` 包会让 APT 自动处理运行时依赖，同时安装：
 
-- 检查并安装依赖
-- 加载 `uinput`
-- 写入 `udev` 规则和当前用户访问权限
-- 编译程序
-- 启动应用
+- `virtual-gamepad` 命令
+- Bash、Zsh 和 Fish 参数补全
+- `uinput` 自动加载配置
+- 当前桌面用户访问 `/dev/uinput` 的 `udev` 规则
 
-脚本会调用 `sudo`，首次执行时可能需要输入密码。
-如果脚本提示已将当前用户加入 `input` 组，重新登录后权限会长期生效；本次运行会临时给当前用户写入 `/dev/uinput` 访问权限。
-
-## 运行
+卸载：
 
 ```bash
-./build/virtual_gamepad_linux
+sudo apt remove virtual-gamepad-linux
 ```
+
+> 包名中的架构由当前构建机器决定，常见 x86-64 系统为 `amd64`。也可用
+> `sudo apt install ./dist/*.deb` 安装生成的包。
+
+## GitHub Release
+
+推送与项目版本一致的标签会自动构建 amd64 `.deb`、生成 SHA-256 校验文件，
+并发布到 GitHub Releases。例如当前版本：
+
+```bash
+git tag v0.4.0
+git push origin v0.4.0
+```
+
+标签版本必须与 `CMakeLists.txt` 中的项目版本一致，否则工作流会停止发布。
+也可以在 GitHub Actions 页面手动运行 `Build and release Debian package`；
+手动运行只生成 Actions artifact，不创建 Release。
+
+## 源码构建与直接运行
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j"$(nproc)"
+./build/virtual-gamepad
+```
+
+运行不需要图形界面的命令行测试：
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+命令行选项可通过 `virtual-gamepad --help` 查看。安装后输入
+`virtual-gamepad --` 再按 `Tab` 可补全参数；新安装补全后可能需要重新打开终端。
+
+## 源码结构
+
+- `src/main.cpp`：SDL、OpenGL 和 ImGui 生命周期及主事件循环
+- `src/cli.cpp`：命令行参数解析和帮助文本
+- `src/controller_ui.cpp`：控制面板状态、绘制与缩放设置
+- `src/virtual_gamepad.cpp`：Linux `uinput` 虚拟手柄设备
 
 ## UI 操作
 
@@ -68,7 +106,8 @@ Linux 桌面上的虚拟手柄控制面板。
 
 ## 权限
 
-如果启动时提示无法打开 `/dev/uinput`，需要给当前用户访问权限，或临时使用 `sudo` 运行。
+如果安装 `.deb` 后仍提示无法打开 `/dev/uinput`，请重新登录桌面会话，让
+`uaccess` 权限重新应用。不要使用 `sudo` 启动图形界面。
 
 ## 验证
 

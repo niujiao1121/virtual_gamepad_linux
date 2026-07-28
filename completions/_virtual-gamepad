@@ -1,0 +1,7 @@
+#compdef virtual-gamepad
+
+_arguments \
+  '(-h --help)'{-h,--help}'[显示帮助并退出]' \
+  '(-V --version)'{-V,--version}'[显示版本并退出]' \
+  '(--no-always-on-top)--always-on-top[窗口保持置顶（默认）]' \
+  '(--always-on-top)--no-always-on-top[不让窗口保持置顶]'

@@ -1,27 +1,68 @@
-# Build artifacts
+# Build directories
 /build/
+/build-*/
+/dist/
 /cmake-build-*/
+/out/
 
-# Local UI state
-/imgui.ini
+# CMake / CTest (including accidental in-source builds)
+/CMakeCache.txt
+/CMakeFiles/
+/CTestTestfile.cmake
+/Testing/
+/Makefile
+/build.ninja
+/rules.ninja
+/.ninja_deps
+/.ninja_log
+/cmake_install.cmake
+/compile_commands.json
+/install_manifest.txt
+/CPackConfig.cmake
+/CPackSourceConfig.cmake
+/_CPack_Packages/
 
-# Binary outputs
-*.o
-*.obj
-*.a
-*.so
-*.dll
-*.dylib
-*.exe
-
-# Archives
+# CPack packages and archives
+*.deb
+*.ddeb
+*.rpm
+*.AppImage
 *.zip
 *.tar
 *.tar.gz
+*.tar.xz
 
-# Editor / OS files
+# Compiler and linker outputs
+*.o
+*.obj
+*.d
+*.a
+*.so
+*.so.*
+*.dll
+*.dylib
+*.exe
+*.gcda
+*.gcno
+*.gcov
+
+# Runtime state
+/imgui.ini
+*.log
+core
+core.*
+vgcore.*
+
+# Editors and language servers
+/.cache/
+/.clangd/
+/.vscode/
+/.idea/
+/.fleet/
+*.swp
+*.swo
+*~
+
+# OS metadata
 .DS_Store
 Thumbs.db
-.vscode/
-.idea/
-

@@ -1,0 +1,99 @@
+name: Build and release Debian package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build amd64 Debian package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            cmake \
+            g++ \
+            libimgui-dev \
+            libsdl2-dev \
+            pkg-config
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel 2
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Build Debian package
+        run: cpack --config build/CPackConfig.cmake -B dist
+
+      - name: Validate package and tag versions
+        id: package
+        shell: bash
+        run: |
+          mapfile -t packages < <(find dist -maxdepth 1 -type f -name '*.deb' -print)
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            echo "Expected exactly one Debian package, found ${#packages[@]}." >&2
+            exit 1
+          fi
+
+          package="${packages[0]}"
+          package_version="$(dpkg-deb --field "$package" Version)"
+          echo "path=$package" >> "$GITHUB_OUTPUT"
+          echo "version=$package_version" >> "$GITHUB_OUTPUT"
+
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag_version="${GITHUB_REF_NAME#v}"
+            if [[ "$tag_version" != "$package_version" ]]; then
+              echo "Tag $GITHUB_REF_NAME does not match package version $package_version." >&2
+              exit 1
+            fi
+          fi
+
+          (
+            cd dist
+            sha256sum "$(basename "$package")" > SHA256SUMS
+          )
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: virtual-gamepad-linux-${{ steps.package.outputs.version }}-amd64
+          path: |
+            ${{ steps.package.outputs.path }}
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_PATH: ${{ steps.package.outputs.path }}
+        shell: bash
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" \
+              "$PACKAGE_PATH" dist/SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "$PACKAGE_PATH" dist/SHA256SUMS \
+              --verify-tag \
+              --generate-notes \
+              --title "$GITHUB_REF_NAME"
+          fi

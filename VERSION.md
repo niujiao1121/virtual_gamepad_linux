@@ -1,8 +1,20 @@
 # 版本说明
 
-当前版本：`0.3.0`
+当前版本：`0.4.0`
 
 ## 变更
+
+### 0.4.0
+
+- 提供标准 Debian 软件包，可用 `apt install ./包名.deb` 安装
+- 安装后可在任意目录通过 `virtual-gamepad` 启动
+- 增加 Bash、Zsh 和 Fish 命令行参数补全
+- 增加 `--help`、`--version` 和窗口置顶开关
+- 软件包自动安装 `uinput` 加载配置与 `udev` 用户访问规则
+- 增加 GitHub Actions：版本标签自动构建 `.deb` 并创建 GitHub Release
+- 统一使用标准 CMake 构建入口，移除 `build.sh` 和 `run.sh`
+- 增加版本、帮助和非法参数的 CTest 冒烟测试
+- 将单体 `main.cpp` 按应用生命周期、CLI、控制面板和设备层拆分
 
 ### 0.3.0
 
