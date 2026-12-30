@@ -9,7 +9,11 @@ namespace {
 
 void PrintHelp(const char* program) {
   std::printf(
+#ifdef _WIN32
+      "Virtual Gamepad for Windows %s\n"
+#else
       "Virtual Gamepad for Linux %s\n"
+#endif
       "\n"
       "用法: %s [选项]\n"
       "\n"

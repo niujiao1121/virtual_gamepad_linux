@@ -16,7 +16,8 @@ class ControllerUi {
 
   int window_width() const;
   int window_height() const;
-  void Draw(SDL_Window* window, GamepadState* state,
+  void UpdateWindow(SDL_Window* window);
+  void Draw(GamepadState* state,
             VirtualGamepadDevice* device);
 
  private:

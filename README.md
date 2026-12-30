@@ -1,13 +1,13 @@
 # virtual_gamepad_linux
 
-Linux 桌面上的虚拟手柄控制面板。
+Linux 和 Windows x64 桌面上的虚拟手柄控制面板。
 
-当前版本：`0.4.0`
+当前版本：`0.4.2`
 
 ## 功能
 
 - 使用 SDL2 + Dear ImGui 显示 UI
-- 通过 `uinput` 创建虚拟手柄
+- Linux 使用 `uinput`，Windows 使用 ViGEmBus 创建虚拟 Xbox 360 手柄
 - 支持标准 Xbox 风格输入：
   - A/B/X/Y
   - LB/RB
@@ -19,7 +19,29 @@ Linux 桌面上的虚拟手柄控制面板。
 - 支持摇杆锁定
 - 支持全局 `Hold Mode`
 
-## 依赖
+## 从 Linux 交叉编译 Windows x64
+
+在 Debian 或 Ubuntu 的项目根目录运行
+
+```bash
+sudo apt install cmake make g++-mingw-w64-x86-64 curl python3 zip
+./build_windows.sh
+```
+
+脚本校验并缓存 SDL2、Dear ImGui、ViGEmClient SDK、驱动安装器和官方 NuGet 包到
+`build-win64/deps`，只提取所需的原生 x64 DLL。默认并行度为 4，可通过
+`JOBS=2 ./build_windows.sh` 调整。产物为 `dist/virtual-gamepad-0.4.2-windows-x64.zip`。
+
+Windows 端需支持 OpenGL 3.0。完整解压后双击 `virtual-gamepad.exe`。
+找不到驱动时，确认安装并批准 Windows 管理员授权即可。程序校验随包提供的
+[ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
+离线安装器，安装后自动重连。驱动已停止维护。已有可用驱动时直接启动。
+确认状态为 READY，再用 `joy.cpl` 验证输入。详见 [Windows 说明](packaging/windows/README.txt)。
+
+Windows 上先激活接收程序，然后操作置顶手柄。面板客户区的点击不会切换前台窗口，
+标题栏仍可移动和关闭窗口。标题中的 `[Background]` 表示手柄未占用前台，`[Active]` 表示手柄是前台窗口。
+
+## Linux 依赖
 
 - `libsdl2-dev`
 - `libimgui-dev`
@@ -33,7 +55,7 @@ Linux 桌面上的虚拟手柄控制面板。
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)"
 cpack --config build/CPackConfig.cmake -B dist
-sudo apt install ./dist/virtual-gamepad-linux_0.4.0_amd64.deb
+sudo apt install ./dist/virtual-gamepad-linux_0.4.2_amd64.deb
 ```
 
 安装后可以在任意目录直接启动：
@@ -64,8 +86,8 @@ sudo apt remove virtual-gamepad-linux
 并发布到 GitHub Releases。例如当前版本：
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.4.2
+git push origin v0.4.2
 ```
 
 标签版本必须与 `CMakeLists.txt` 中的项目版本一致，否则工作流会停止发布。
@@ -98,7 +120,7 @@ ctest --test-dir build --output-on-failure
 
 ## UI 操作
 
-- 使用系统窗口栏移动和关闭窗口；窗口默认置顶；底部工具栏的 `-` / `+` 按固定比例缩放窗口，最小 50%，并在下次启动恢复上次缩放。
+- 使用系统窗口栏移动和关闭窗口；窗口默认置顶；右下角的 `-` / `+` 可原位连续点击，每次调整 5 个百分点，范围为 50% 到 130%。放大到屏幕边缘时窗口会移动以保留标题栏。下次启动恢复上次缩放。
 - 状态屏顶部显示 `STATUS`、设备路径、`fd` 和 `VID:PID` 诊断信息。
 - 如果虚拟手柄创建或写入失败，状态屏会显示红色 `ERROR`、`errno` 符号和完整原始错误文本。
 

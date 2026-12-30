@@ -46,6 +46,20 @@ class VirtualGamepadDevice {
 
   // 工程级诊断信息，供状态屏渲染使用。
   const std::string& device_path() const;
+#ifdef _WIN32
+  void CreateWithSetup();
+  unsigned last_error_code() const { return code_; }
+
+ private:
+  struct _VIGEM_CLIENT_T* client_ = nullptr;
+  struct _VIGEM_TARGET_T* target_ = nullptr;
+  bool connected_ = false;
+  bool attached_ = false;
+  unsigned code_ = 0;
+  std::string error_;
+  std::string path_ = "ViGEmBus";
+  bool Fail(unsigned code, const char* message);
+#else
   int fd() const;
   int last_errno() const;
 
@@ -59,4 +73,5 @@ class VirtualGamepadDevice {
   bool SendAbs(unsigned short code, int value);
   bool Sync();
   void SetError(const std::string& message);
+#endif
 };

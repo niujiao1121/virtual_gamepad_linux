@@ -6,6 +6,9 @@
 #include "imgui.h"
 
 #include <SDL.h>
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -13,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <filesystem>
 #include <string>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -84,6 +88,7 @@ void ReleaseHeldInputs(UiMemory* ui, GamepadState* st) {
   st->ry = 0.0f;
 }
 
+#ifndef _WIN32
 // errno 数字 → 符号名，给状态屏的工程信息行用。
 const char* ErrnoSymbol(int e) {
   switch (e) {
@@ -105,6 +110,8 @@ const char* ErrnoSymbol(int e) {
     default:      return "ERR";
   }
 }
+
+#endif
 
 // ---- 配色（现代扁平 teal 强调）-----------------------------------------
 
@@ -139,9 +146,21 @@ constexpr ImU32 kFaceX = IM_COL32(0x5C,0x8F,0xE8,0xFF);
 constexpr float kBaseW = 880.0f, kBaseH = 580.0f;
 constexpr float kDefaultScale = 1.0f, kMinScale = 0.50f, kMaxScale = 1.30f, kScaleStep = 0.05f;
 float g_ui_scale = kDefaultScale;
+// 固定缩放控件与客户区右下角的距离，避免连续点击时按钮跟着比例漂移。
+constexpr float kZoomBottom = 5, kZoomHeight = 20, kZoomWidth = 32;
+constexpr float kZoomLabel = 56, kZoomGap = 4, kZoomRight = 20;
 
 float S(float v) { return v * g_ui_scale; }
 
+#ifdef _WIN32
+// SDL 返回 UTF-8 路径，转换后支持中文 Windows 用户目录。
+std::filesystem::path SettingsPath() {
+  char* dir = SDL_GetPrefPath("", "virtual-gamepad");
+  auto path = std::filesystem::u8path(dir ? dir : ".");
+  SDL_free(dir);
+  return path / "settings.conf";
+}
+#else
 std::string SettingsDir() {
   const char* xdg_config = std::getenv("XDG_CONFIG_HOME");
   if (xdg_config && xdg_config[0] != '\0') {
@@ -167,6 +186,8 @@ void EnsureSettingsDir() {
   mkdir(SettingsDir().c_str(), 0755);
 }
 
+#endif
+
 void LoadUiSettings() {
   std::ifstream file(SettingsPath());
   std::string key;
@@ -179,7 +200,9 @@ void LoadUiSettings() {
 }
 
 void SaveUiSettings() {
+#ifndef _WIN32
   EnsureSettingsDir();
+#endif
   std::ofstream file(SettingsPath(), std::ios::trunc);
   if (!file.is_open()) {
     return;
@@ -196,10 +219,50 @@ ImVec2 StickFromMouse(const ImVec2& c, const ImVec2& m, float r, float* x, float
   return ImVec2(c.x + dx * r, c.y - dy * r);
 }
 
-void ResizeWindowToScale(SDL_Window* window) {
-  const int ww = static_cast<int>(S(kBaseW));
-  const int wh = static_cast<int>(S(kBaseH));
-  SDL_SetWindowSize(window, ww, wh);
+bool ChangeScale(SDL_Window* window, int direction) {
+  const float next = std::clamp(std::round((g_ui_scale + direction * kScaleStep) * 100) / 100,
+                                kMinScale, kMaxScale);
+  if (next == g_ui_scale) return false;
+  int x, y, w, h;
+  SDL_GetWindowPosition(window, &x, &y);
+  SDL_GetWindowSize(window, &w, &h);
+  g_ui_scale = next;
+  const int width = std::lround(S(kBaseW)), height = std::lround(S(kBaseH));
+#ifdef _WIN32
+  // 一次提交位置和尺寸，避免先在原点缩放、再平移造成的中间画面。
+  SDL_SysWMinfo info{};
+  SDL_VERSION(&info.version);
+  if (SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_WINDOWS) {
+    HWND hwnd = info.info.win.window;
+    RECT frame{}, client{};
+    if (GetWindowRect(hwnd, &frame) && GetClientRect(hwnd, &client)) {
+      const int dw = width - client.right, dh = height - client.bottom;
+      int left = frame.left - dw, top = frame.top - dh;
+      MONITORINFO monitor{};
+      monitor.cbSize = sizeof(monitor);
+      if (direction > 0 && GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) {
+        left = std::max<int>(left, monitor.rcWork.left);
+        top = std::max<int>(top, monitor.rcWork.top);
+      }
+      if (SetWindowPos(hwnd, nullptr, left, top, frame.right - frame.left + dw,
+                       frame.bottom - frame.top + dh,
+                       SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS)) return true;
+    }
+  }
+#endif
+  x += w - width;
+  y += h - height;
+  // 放大到屏幕边缘时优先保留可拖动的标题栏。
+  SDL_Rect bounds;
+  if (direction > 0 && SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(window), &bounds) == 0) {
+    int top = 0, left = 0;
+    SDL_GetWindowBordersSize(window, &top, &left, nullptr, nullptr);
+    x = std::max(x, bounds.x + left);
+    y = std::max(y, bounds.y + top);
+  }
+  SDL_SetWindowSize(window, width, height);
+  SDL_SetWindowPosition(window, x, y);
+  return true;
 }
 
 // ---- 基础绘制 ------------------------------------------------------------
@@ -258,8 +321,10 @@ void DrawConsole(ImDrawList* d, const ImVec2& mn, const ImVec2& mx,
   char id_buf[20];
   std::snprintf(id_buf, sizeof(id_buf), "0x%04X:0x%04X",
                 VirtualGamepadDevice::kVendorId, VirtualGamepadDevice::kProductId);
+#ifndef _WIN32
   char fd_buf[20];
   std::snprintf(fd_buf, sizeof(fd_buf), "fd=%d", dev.fd());
+#endif
   const std::string path = dev.device_path().empty() ? "(none)" : dev.device_path();
   std::string dev_line = path;
 
@@ -271,8 +336,10 @@ void DrawConsole(ImDrawList* d, const ImVec2& mn, const ImVec2& mx,
   };
   right_text(id_buf, kTextMute);
   rx -= S(12);
+#ifndef _WIN32
   right_text(fd_buf, dev.ready() ? kTextMono : kTextDim);
   rx -= S(12);
+#endif
   right_text(dev_line.c_str(), dev.ready() ? kTextMono : kTextDim);
   rx -= S(10);
   right_text("DEV", kTextDim);
@@ -284,7 +351,11 @@ void DrawConsole(ImDrawList* d, const ImVec2& mn, const ImVec2& mx,
   if (is_error) {
     // 错误模式：errno 行 + 原始错误文本（自动换行）
     char eb[64];
+#ifdef _WIN32
+    std::snprintf(eb, sizeof(eb), "ViGEm 0x%08X", dev.last_error_code());
+#else
     std::snprintf(eb, sizeof(eb), "errno=%d  %s", dev.last_errno(), ErrnoSymbol(dev.last_errno()));
+#endif
     d->AddText(ImVec2(bmn.x + S(14), bmn.y + S(10)), kError, eb);
     d->AddRectFilled(ImVec2(bmn.x + S(10), bmn.y + S(34)),
                      ImVec2(bmx.x - S(10), bmx.y - S(10)), kErrorSoft, S(6));
@@ -674,23 +745,42 @@ void ResetState(GamepadState* st) { *st = GamepadState{}; }
 
 struct ControllerUi::Impl {
   UiMemory memory;
+  int pending_zoom = 0;
+  bool settings_dirty = false;
+  Uint32 last_zoom = 0;
 };
 
 ControllerUi::ControllerUi() : impl_(std::make_unique<Impl>()) {
   LoadUiSettings();
 }
 
-ControllerUi::~ControllerUi() = default;
+ControllerUi::~ControllerUi() {
+  if (impl_->settings_dirty) SaveUiSettings();
+}
+
+void ControllerUi::UpdateWindow(SDL_Window* window) {
+  // 在 SDL 更新显示尺寸和 ImGui 开始新帧前调整窗口，连续点击只保存一次。
+  if (impl_->pending_zoom) {
+    if (ChangeScale(window, impl_->pending_zoom)) {
+      impl_->last_zoom = SDL_GetTicks();
+      impl_->settings_dirty = true;
+    }
+    impl_->pending_zoom = 0;
+  } else if (impl_->settings_dirty && SDL_GetTicks() - impl_->last_zoom >= 500) {
+    SaveUiSettings();
+    impl_->settings_dirty = false;
+  }
+}
 
 int ControllerUi::window_width() const {
-  return static_cast<int>(S(kBaseW));
+  return std::lround(S(kBaseW));
 }
 
 int ControllerUi::window_height() const {
-  return static_cast<int>(S(kBaseH));
+  return std::lround(S(kBaseH));
 }
 
-void ControllerUi::Draw(SDL_Window* window, GamepadState* state_ptr,
+void ControllerUi::Draw(GamepadState* state_ptr,
                         VirtualGamepadDevice* device_ptr) {
   GamepadState& state = *state_ptr;
   VirtualGamepadDevice& device = *device_ptr;
@@ -757,7 +847,10 @@ void ControllerUi::Draw(SDL_Window* window, GamepadState* state_ptr,
   DrawStick("LEFT STICK", "LS", ImVec2(left_x, top_y), stick_r,
             &state.lx, &state.ly, &state.ls,
             &ui.left_stick, &ui.ls, ui.hold_mode);
-  DrawStick("RIGHT STICK", "RS", ImVec2(right_x, bot_y), stick_r,
+  // 小窗口仅在空间不足时将右摇杆整体上移，文字和 RS 始终跟随摇杆。
+  const float readout_h = S(12) + 2 * ImGui::GetTextLineHeight();
+  const float max_stick_y = window_height() - kZoomBottom - kZoomHeight - 3 - readout_h - stick_r;
+  DrawStick("RIGHT STICK", "RS", ImVec2(right_x, std::min(bot_y, max_stick_y)), stick_r,
             &state.rx, &state.ry, &state.rs,
             &ui.right_stick, &ui.rs, ui.hold_mode);
 
@@ -794,41 +887,31 @@ void ControllerUi::Draw(SDL_Window* window, GamepadState* state_ptr,
       if (device.ready()) device.SendState(state);
     }
 
-    const float scale_w = S(32);
-    const float label_w = S(56);
-    const float total_w = scale_w * 2 + label_w + S(4) * 2;
-    float scale_x = win_mx.x - S(20) - total_w;
-    if (DrawToolbarButton("-", ImVec2(scale_x, toolbar_y),
-                          ImVec2(scale_w, button_h))) {
-      g_ui_scale = std::max(kMinScale, g_ui_scale - kScaleStep);
-      ResizeWindowToScale(window);
-      SaveUiSettings();
-    }
-    scale_x += scale_w + S(4);
+    const float zoom_y = window_height() - kZoomBottom - kZoomHeight;
+    const float plus_x = window_width() - kZoomRight - kZoomWidth;
+    const float scale_x = plus_x - kZoomGap - kZoomLabel;
+    const ImVec2 size(kZoomWidth, kZoomHeight);
+    const bool smaller = DrawToolbarButton("-",
+        ImVec2(scale_x - kZoomGap - kZoomWidth, zoom_y), size);
 
     char scale_text[16];
     std::snprintf(scale_text, sizeof(scale_text), "%d%%",
                   static_cast<int>(std::lround(g_ui_scale * 100.0f)));
     draw->AddRectFilled(
-        ImVec2(scale_x, toolbar_y),
-        ImVec2(scale_x + label_w, toolbar_y + button_h), kPanelSink, S(7));
+        ImVec2(scale_x, zoom_y),
+        ImVec2(scale_x + kZoomLabel, zoom_y + kZoomHeight), kPanelSink, S(7));
     draw->AddRect(
-        ImVec2(scale_x, toolbar_y),
-        ImVec2(scale_x + label_w, toolbar_y + button_h),
+        ImVec2(scale_x, zoom_y),
+        ImVec2(scale_x + kZoomLabel, zoom_y + kZoomHeight),
         kHairline, S(7), 0, S(1));
     const ImVec2 text_size = ImGui::CalcTextSize(scale_text);
     draw->AddText(
-        ImVec2(scale_x + (label_w - text_size.x) * 0.5f,
-               toolbar_y + (button_h - text_size.y) * 0.5f),
+        ImVec2(scale_x + (kZoomLabel - text_size.x) * 0.5f,
+               zoom_y + (kZoomHeight - text_size.y) * 0.5f),
         kTextMono, scale_text);
 
-    scale_x += label_w + S(4);
-    if (DrawToolbarButton("+", ImVec2(scale_x, toolbar_y),
-                          ImVec2(scale_w, button_h))) {
-      g_ui_scale = std::min(kMaxScale, g_ui_scale + kScaleStep);
-      ResizeWindowToScale(window);
-      SaveUiSettings();
-    }
+    const bool larger = DrawToolbarButton("+", ImVec2(plus_x, zoom_y), size);
+    if (smaller || larger) impl_->pending_zoom = smaller ? -1 : 1;
   }
 
   ImGui::End();

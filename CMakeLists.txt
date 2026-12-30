@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(virtual_gamepad_linux VERSION 0.4.0 LANGUAGES CXX)
+project(virtual_gamepad_linux VERSION 0.4.2 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CTest)
@@ -7,6 +7,11 @@ include(CTest)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(WIN32)
+  include(packaging/windows/build.cmake)
+  return()
+endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
@@ -65,6 +70,10 @@ target_compile_options(virtual_gamepad_linux PRIVATE
 )
 
 if(BUILD_TESTING)
+  add_executable(test_x360_report tests/x360_report.cpp)
+  target_include_directories(test_x360_report PRIVATE src)
+  add_test(NAME x360_report COMMAND test_x360_report)
+
   add_test(
     NAME cli_version
     COMMAND $<TARGET_FILE:virtual_gamepad_linux> --version
