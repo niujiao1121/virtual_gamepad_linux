@@ -1,7 +1,8 @@
 #pragma once
 
-#include "virtual_gamepad.h"
+#include "gamepad/virtual_gamepad.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 // UI 与 Xbox 360 都以上推为正，负端点比正端点多一个取值。
@@ -27,4 +28,27 @@ Report MakeReport(const GamepadState& s) {
   for (int i = 0; i < 16; ++i)
     if (buttons[i]) r.wButtons |= 1u << i;
   return r;
+}
+
+// VIIPER 的 TCP 输入帧使用小端 32 位按键掩码，末尾保留 6 字节。
+inline std::array<std::uint8_t, 20> MakeViiperFrame(const GamepadState& state) {
+  struct Report {
+    std::uint16_t wButtons;
+    std::uint8_t bLeftTrigger, bRightTrigger;
+    std::int16_t sThumbLX, sThumbLY, sThumbRX, sThumbRY;
+  };
+  const auto r = MakeReport<Report>(state);
+  std::array<std::uint8_t, 20> frame{};
+  auto put = [&](int i, std::uint16_t value) {
+    frame[i] = value & 0xff;
+    frame[i + 1] = value >> 8;
+  };
+  put(0, r.wButtons);
+  frame[4] = r.bLeftTrigger;
+  frame[5] = r.bRightTrigger;
+  put(6, r.sThumbLX);
+  put(8, r.sThumbLY);
+  put(10, r.sThumbRX);
+  put(12, r.sThumbRY);
+  return frame;
 }

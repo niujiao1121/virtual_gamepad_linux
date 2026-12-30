@@ -1,4 +1,4 @@
-#include "x360_report.h"
+#include "gamepad/x360_report.h"
 
 // 在没有 Windows 驱动的 Linux 构建机上检查每个输入字段。
 struct TestReport {
@@ -32,6 +32,9 @@ int main() {
   if (r.sThumbLX != -32768 || r.sThumbLY != 32767 || r.sThumbRX != 16384 ||
       r.sThumbRY != -16384 || r.bLeftTrigger != 128 || r.bRightTrigger != 255 ||
       r.wButtons != 0x1100) return 3;
+  const std::array<std::uint8_t, 20> expected{0, 0x11, 0, 0, 128, 255, 0, 128,
+      255, 127, 0, 64, 0, 192, 0, 0, 0, 0, 0, 0};
+  if (MakeViiperFrame(s) != expected || MakeViiperFrame({}) != decltype(expected){}) return 5;
   s.lx = 2; s.ly = -2; s.lt = -1; s.rt = 2;
   const auto limit = MakeReport<TestReport>(s);
   if (limit.sThumbLX != 32767 || limit.sThumbLY != -32768 ||

@@ -1,6 +1,6 @@
-#include "cli.h"
+#include "app/cli.h"
 
-#include "app_version.h"
+#include "app/app_version.h"
 
 #include <cstdio>
 #include <string_view>
@@ -17,9 +17,11 @@ void PrintHelp(const char* program) {
       "\n"
       "用法: %s [选项]\n"
       "\n"
+      "点击标题栏聚焦后按 F8 打开设置，Esc 关闭设置。\n\n"
       "选项:\n"
       "  -h, --help              显示帮助并退出\n"
       "  -V, --version           显示版本并退出\n"
+      "      --network-only      仅启用网络待机，跳过虚拟设备初始化\n"
       "      --always-on-top     窗口保持置顶（默认）\n"
       "      --no-always-on-top  不让窗口保持置顶\n",
       kAppVersion, program);
@@ -37,6 +39,10 @@ int ParseArguments(int argc, char** argv, CliOptions* options) {
     if (arg == "-V" || arg == "--version") {
       std::printf("virtual-gamepad %s\n", kAppVersion);
       return 1;
+    }
+    if (arg == "--network-only") {
+      options->network_only = true;
+      continue;
     }
     if (arg == "--always-on-top") {
       options->always_on_top = true;

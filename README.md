@@ -1,136 +1,59 @@
 # virtual_gamepad_linux
 
-Linux 和 Windows x64 桌面上的虚拟手柄控制面板。
+**简体中文** · [English](README.en.md)
 
-当前版本：`0.4.2`
+一款适用于 Linux 和 Windows x64 的虚拟手柄控制面板，可用鼠标模拟 Xbox 360 手柄输入。现支持通过 UDP 将输入发送给仿真程序。两种输出可同时使用。
 
-## 功能
+<img src="docs/images/virtual-gamepad.png" width="440" alt="虚拟手柄 50% 缩放预览，双摇杆已锁定，UDP 待机">
 
-- 使用 SDL2 + Dear ImGui 显示 UI
-- Linux 使用 `uinput`，Windows 使用 ViGEmBus 创建虚拟 Xbox 360 手柄
-- 支持标准 Xbox 风格输入：
-  - A/B/X/Y
-  - LB/RB
-  - Back/Start/Guide
-  - LS/RS
-  - 十字键
-  - 双摇杆
-  - 双扳机
-- 支持摇杆锁定
-- 支持全局 `Hold Mode`
+## 安装与启动
 
-## 从 Linux 交叉编译 Windows x64
+从 [最新版本的 Assets](https://github.com/niujiao1121/virtual_gamepad_linux/releases/latest) 下载对应平台的安装包。使用 F8 设置和 UDP 发送需要 **0.5.0 或更高版本**。
 
-在 Debian 或 Ubuntu 的项目根目录运行
+### Linux（Debian / Ubuntu，amd64）
+
+下载 `.deb` 文件，在下载目录打开终端，安装并启动手柄。
 
 ```bash
-sudo apt install cmake make g++-mingw-w64-x86-64 curl python3 zip
-./build_windows.sh
-```
-
-脚本校验并缓存 SDL2、Dear ImGui、ViGEmClient SDK、驱动安装器和官方 NuGet 包到
-`build-win64/deps`，只提取所需的原生 x64 DLL。默认并行度为 4，可通过
-`JOBS=2 ./build_windows.sh` 调整。产物为 `dist/virtual-gamepad-0.4.2-windows-x64.zip`。
-
-Windows 端需支持 OpenGL 3.0。完整解压后双击 `virtual-gamepad.exe`。
-找不到驱动时，确认安装并批准 Windows 管理员授权即可。程序校验随包提供的
-[ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0)
-离线安装器，安装后自动重连。驱动已停止维护。已有可用驱动时直接启动。
-确认状态为 READY，再用 `joy.cpl` 验证输入。详见 [Windows 说明](packaging/windows/README.txt)。
-
-Windows 上先激活接收程序，然后操作置顶手柄。面板客户区的点击不会切换前台窗口，
-标题栏仍可移动和关闭窗口。标题中的 `[Background]` 表示手柄未占用前台，`[Active]` 表示手柄是前台窗口。
-
-## Linux 依赖
-
-- `libsdl2-dev`
-- `libimgui-dev`
-- `cmake`
-- `g++`
-- `/dev/uinput` 可访问
-
-## 安装（推荐）
-
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j"$(nproc)"
-cpack --config build/CPackConfig.cmake -B dist
-sudo apt install ./dist/virtual-gamepad-linux_0.4.2_amd64.deb
-```
-
-安装后可以在任意目录直接启动：
-
-```bash
+sudo apt install ./virtual-gamepad-linux_*_amd64.deb
 virtual-gamepad
 ```
 
-`.deb` 包会让 APT 自动处理运行时依赖，同时安装：
+如果目录里有多个版本，请把 `*` 换成具体版本号。若无法打开 `/dev/uinput`，请注销并重新登录桌面，再以普通用户启动程序。
 
-- `virtual-gamepad` 命令
-- Bash、Zsh 和 Fish 参数补全
-- `uinput` 自动加载配置
-- 当前桌面用户访问 `/dev/uinput` 的 `udev` 规则
+### Windows x64
 
-卸载：
+1. 完整解压 `virtual-gamepad-<版本>-windows-x64.zip`，保留 `viiper.exe`、`SDL2.dll` 和 `driver` 文件夹。
+2. 双击 `virtual-gamepad.exe`，程序会自动启动 [VIIPER](https://github.com/Alia5/VIIPER)。需要 Windows 10 1903 或更高版本。界面优先使用 Direct3D 11，初始化失败时自动切换到软件绘制。
+3. 首次启用虚拟手柄时，若缺少 [usbip-win2](https://github.com/vadimgrn/usbip-win2) 驱动，选择“是”并批准 Windows 管理员授权。程序会显示安装进度并自动连接。若选择跳过，稍后可点击 **Reconnect** 重试。仅在提示时手动重启 Windows。
+4. 面板显示 `READY` 后，按 **Win + R**，输入 `joy.cpl` 测试手柄。
 
-```bash
-sudo apt remove virtual-gamepad-linux
-```
+## 常用操作
 
-> 包名中的架构由当前构建机器决定，常见 x86-64 系统为 `amd64`。也可用
-> `sudo apt install ./dist/*.deb` 安装生成的包。
+| 目的 | 操作 |
+|---|---|
+| 按键、十字键和 LS / RS | 按住左键，松开即释放。开启 **Hold Mode** 后，单击保持，再点释放 |
+| 摇杆 | 拖动后松开自动回中。在目标位置**双击左键锁定**（圆环变绿，中心显示 `L`），再次双击解锁回中 |
+| 扳机 LT / RT | 拖动滑条调节，松开保持，拖到最左端归零 |
+| 复位 | 点击 **Reset** 清除所有输入并关闭 **Hold Mode** |
+| 缩放 | 点击右下角的 **−** 或 **+**，自动记住大小 |
+| 设置 | 点击窗口标题栏，再按 **F8** |
 
-## GitHub Release
+窗口默认置顶。Windows 下先激活接收程序，再点击手柄控件，接收程序会保持在前台。
 
-推送与项目版本一致的标签会自动构建 Linux amd64 `.deb` 和 Windows x64 `.zip`，生成两份安装包的 SHA-256 校验文件，
-并发布到 GitHub Releases。例如当前版本：
+## 通过 UDP 发送输入
 
-```bash
-git tag v0.4.2
-git push origin v0.4.2
-```
+只用 UDP 时，可在 Linux 运行 `virtual-gamepad --network-only`，在 Windows PowerShell 运行 `.\virtual-gamepad.exe --network-only`。这样会跳过虚拟手柄创建和驱动安装提示。
 
-标签版本必须与 `CMakeLists.txt` 中的项目版本一致，否则工作流会停止发布。
-也可以在 GitHub Actions 页面手动运行 `Build and release Linux and Windows packages`；
-手动运行只生成 Actions artifact，不创建 Release。
+1. 按 **F8** 打开设置，在 **General** 中勾选 **Network output**。如需同时使用本地手柄，同时勾选 **Virtual gamepad**。
+2. 填写接收端的 IPv4 地址、端口和发送频率。新建方案默认以 50 Hz 向 `127.0.0.1:9000` 发送左摇杆的 X、Y 值，两个数以空格分隔。
+3. 点击 **Apply & Start** 保存并开始发送。**Apply** 和 **OK** 只保存并进入待机。
+4. 再按 **F8** 查看最近一帧报文，点击 **Stop** 停止发送。重启程序后需手动开始发送。
 
-## 源码构建与直接运行
+启用 **Network output** 并应用后，中央屏幕会显示待机（`STANDBY`）、发送中（`SENDING`）或错误（`ERROR`）。点击 **Stop** 返回待机，关闭网络输出并应用后才会隐藏屏幕。
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j"$(nproc)"
-./build/virtual-gamepad
-```
+> 打开设置会释放锁定的输入，UDP 仍会继续发送。**TX** 只表示本机发送成功。**Stop** 不会发送停止指令，接收端需自行处理通信超时。
 
-运行不需要图形界面的命令行测试：
+在 **Profiles** 中加载或保存 TOML 方案，在 **Mapping** 中设置映射并预览报文。加载后需点击 **Apply**、**OK** 或 **Apply & Start** 才会生效。
 
-```bash
-ctest --test-dir build --output-on-failure
-```
-
-命令行选项可通过 `virtual-gamepad --help` 查看。安装后输入
-`virtual-gamepad --` 再按 `Tab` 可补全参数；新安装补全后可能需要重新打开终端。
-
-## 源码结构
-
-- `src/main.cpp`：SDL、OpenGL 和 ImGui 生命周期及主事件循环
-- `src/cli.cpp`：命令行参数解析和帮助文本
-- `src/controller_ui.cpp`：控制面板状态、绘制与缩放设置
-- `src/virtual_gamepad.cpp`：Linux `uinput` 虚拟手柄设备
-
-## UI 操作
-
-- 使用系统窗口栏移动和关闭窗口；窗口默认置顶；右下角的 `-` / `+` 可原位连续点击，每次调整 5 个百分点，范围为 50% 到 130%。放大到屏幕边缘时窗口会移动以保留标题栏。下次启动恢复上次缩放。
-- 状态屏顶部显示 `STATUS`、设备路径、`fd` 和 `VID:PID` 诊断信息。
-- 如果虚拟手柄创建或写入失败，状态屏会显示红色 `ERROR`、`errno` 符号和完整原始错误文本。
-
-缩放配置保存在 `$XDG_CONFIG_HOME/virtual_gamepad_linux/settings.conf`，未设置 `XDG_CONFIG_HOME` 时使用 `~/.config/virtual_gamepad_linux/settings.conf`。
-
-## 权限
-
-如果安装 `.deb` 后仍提示无法打开 `/dev/uinput`，请重新登录桌面会话，让
-`uaccess` 权限重新应用。不要使用 `sudo` 启动图形界面。
-
-## 验证
-
-可用 `jstest` 或 `evtest` 检查系统是否识别到虚拟手柄。
+[配置文件手册](docs/profiles.md) · [构建与发布](docs/development.md) · [版本记录](VERSION.md)

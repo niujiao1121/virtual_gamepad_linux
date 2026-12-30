@@ -46,9 +46,13 @@
 *.gcno
 *.gcov
 
+# Local device profiles
+/profiles/
+
 # Runtime state
 /imgui.ini
 *.log
+*.log.*
 core
 core.*
 vgcore.*

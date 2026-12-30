@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <memory>
 
 struct GamepadState {
   float lx = 0.0f;
@@ -51,13 +52,11 @@ class VirtualGamepadDevice {
   unsigned last_error_code() const { return code_; }
 
  private:
-  struct _VIGEM_CLIENT_T* client_ = nullptr;
-  struct _VIGEM_TARGET_T* target_ = nullptr;
-  bool connected_ = false;
-  bool attached_ = false;
+  struct Session;
+  std::unique_ptr<Session> session_;
   unsigned code_ = 0;
   std::string error_;
-  std::string path_ = "ViGEmBus";
+  std::string path_ = "VIIPER";
   bool Fail(unsigned code, const char* message);
 #else
   int fd() const;

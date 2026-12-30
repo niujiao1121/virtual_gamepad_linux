@@ -1,6 +1,7 @@
 #pragma once
 
 struct CliOptions {
+  bool network_only = false;
   bool always_on_top = true;
 };
 
