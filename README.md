@@ -82,7 +82,7 @@ sudo apt remove virtual-gamepad-linux
 
 ## GitHub Release
 
-推送与项目版本一致的标签会自动构建 amd64 `.deb`、生成 SHA-256 校验文件，
+推送与项目版本一致的标签会自动构建 Linux amd64 `.deb` 和 Windows x64 `.zip`，生成两份安装包的 SHA-256 校验文件，
 并发布到 GitHub Releases。例如当前版本：
 
 ```bash
@@ -91,7 +91,7 @@ git push origin v0.4.2
 ```
 
 标签版本必须与 `CMakeLists.txt` 中的项目版本一致，否则工作流会停止发布。
-也可以在 GitHub Actions 页面手动运行 `Build and release Debian package`；
+也可以在 GitHub Actions 页面手动运行 `Build and release Linux and Windows packages`；
 手动运行只生成 Actions artifact，不创建 Release。
 
 ## 源码构建与直接运行

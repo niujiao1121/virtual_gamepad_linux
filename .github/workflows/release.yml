@@ -1,4 +1,4 @@
-name: Build and release Debian package
+name: Build and release Linux and Windows packages
 
 on:
   push:
@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build amd64 Debian package
+    name: Build Linux amd64 and Windows x64 packages
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -27,6 +27,8 @@ jobs:
           sudo apt-get install --yes \
             cmake \
             g++ \
+            g++-mingw-w64-x86-64 \
+            curl python3 zip unzip \
             libimgui-dev \
             libsdl2-dev \
             pkg-config
@@ -42,6 +44,9 @@ jobs:
 
       - name: Build Debian package
         run: cpack --config build/CPackConfig.cmake -B dist
+
+      - name: Cross-compile Windows x64 package
+        run: ./build_windows.sh
 
       - name: Validate package and tag versions
         id: package
@@ -66,33 +71,38 @@ jobs:
             fi
           fi
 
+          windows="dist/virtual-gamepad-$package_version-windows-x64.zip"
+          unzip -tq "$windows"
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
           (
             cd dist
-            sha256sum "$(basename "$package")" > SHA256SUMS
+            sha256sum "$(basename "$package")" "$(basename "$windows")" > SHA256SUMS
           )
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: virtual-gamepad-linux-${{ steps.package.outputs.version }}-amd64
+          name: virtual-gamepad-${{ steps.package.outputs.version }}
           path: |
             ${{ steps.package.outputs.path }}
+            ${{ steps.package.outputs.windows }}
             dist/SHA256SUMS
           if-no-files-found: error
 
       - name: Create GitHub Release
-        if: github.ref_type == 'tag'
+        if: github.event_name == 'push' && github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
+          WINDOWS_PATH: ${{ steps.package.outputs.windows }}
           PACKAGE_PATH: ${{ steps.package.outputs.path }}
         shell: bash
         run: |
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" \
-              "$PACKAGE_PATH" dist/SHA256SUMS --clobber
+              "$PACKAGE_PATH" "$WINDOWS_PATH" dist/SHA256SUMS --clobber
           else
             gh release create "$GITHUB_REF_NAME" \
-              "$PACKAGE_PATH" dist/SHA256SUMS \
+              "$PACKAGE_PATH" "$WINDOWS_PATH" dist/SHA256SUMS \
               --verify-tag \
               --generate-notes \
               --title "$GITHUB_REF_NAME"
